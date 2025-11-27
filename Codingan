@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sistem Rekomendasi Smartphone - SAW</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Sistem Rekomendasi Smartphone Terbaik (SAW)</h1>
+      <p>Pilih bobot setiap kriteria, kemudian klik <strong>Hitung</strong>.</p>
+    </header>
+
+    <section class="controls">
+      <h2>Bobot Kriteria (akan dinormalisasi otomatis)</h2>
+      <div class="weights">
+        <label>Performa (CPU): <input id="w_cpu" type="range" min="0" max="100" value="25"> <span id="v_cpu">25</span></label>
+        <label>Kamera: <input id="w_cam" type="range" min="0" max="100" value="20"> <span id="v_cam">20</span></label>
+        <label>Baterai: <input id="w_batt" type="range" min="0" max="100" value="20"> <span id="v_batt">20</span></label>
+        <label>Harga (cost): <input id="w_price" type="range" min="0" max="100" value="20"> <span id="v_price">20</span></label>
+        <label>Penyimpanan: <input id="w_storage" type="range" min="0" max="100" value="15"> <span id="v_storage">15</span></label>
+      </div>
+
+      <div class="actions">
+        <button id="compute">Hitung SAW</button>
+        <button id="reset">Reset Bobot</button>
+        <button id="download">Download CSV Hasil</button>
+      </div>
+    </section>
+
+    <section class="data">
+      <h2>Data Smartphone (contoh)</h2>
+      <table id="dataTable">
+        <thead>
+          <tr>
+            <th>Nama</th><th>Performa</th><th>Kamera</th><th>Baterai (mAh)</th><th>Harga (Rp)</th><th>Penyimpanan (GB)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p class="note">Semua nilai contoh pada skala performa/kamera 1-10; baterai dalam mAh; harga sebagai cost (lebih rendah lebih baik); penyimpanan dalam GB.</p>
+    </section>
+
+    <section class="results">
+      <h2>Hasil Rangking</h2>
+      <table id="resultTable">
+        <thead>
+          <tr><th>Rank</th><th>Nama</th><th>Skor</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <footer>
+      <small>Made for assignment — SAW (Simple Additive Weighting) demo. You can edit data in <code>script.js</code>.</small>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
+
+# Sistem Rekomendasi Smartphone Terbaik (SAW)
+Proyek sederhana: single-page web app untuk demonstrasi metode **Simple Additive Weighting (SAW)**.
+Files:
+- `index.html` — tampilan utama
+- `style.css` — styling sederhana
+- `script.js` — data contoh, implementasi SAW, UI interaksi
+Cara pakai:
+1. Buka `index.html` di browser.
+2. Atur bobot setiap kriteria (slider). Bobot akan dinormalisasi otomatis.
+3. Klik **Hitung SAW** untuk melihat ranking.
+4. Klik **Download CSV Hasil** untuk menyimpan hasil ranking.
+Modifikasi:
+- Edit data contoh di `script.js` pada variabel `smartphones`.
+- Tambah/ubah kriteria sesuai kebutuhan (perlu menyesuaikan `criteria` pada `script.js`).
+
+// Sample dataset: edit or extend as needed
+const smartphones = [
+  {name:"Apex X1", cpu:9.0, cam:8.5, batt:5000, price:6000000, storage:128},
+  {name:"Nova Z5", cpu:8.2, cam:9.0, batt:4500, price:7500000, storage:256},
+  {name:"Zen Pro", cpu:8.8, cam:8.0, batt:4800, price:6800000, storage:128},
+  {name:"Lite 2025", cpu:7.5, cam:7.0, batt:6000, price:4200000, storage:64},
+  {name:"Flagship S", cpu:9.5, cam:9.4, batt:4300, price:12000000, storage:512},
+];
+
+// Criteria metadata: type 'benefit' or 'cost'
+const criteria = [
+  {key:"cpu", type:"benefit"},
+  {key:"cam", type:"benefit"},
+  {key:"batt", type:"benefit"},
+  {key:"price", type:"cost"},
+  {key:"storage", type:"benefit"},
+];
+
+function renderData(){
+  const tbody = document.querySelector("#dataTable tbody");
+  tbody.innerHTML = "";
+  smartphones.forEach(s => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${s.name}</td><td>${s.cpu}</td><td>${s.cam}</td><td>${s.batt}</td><td>${s.price}</td><td>${s.storage}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function getWeights(){
+  const w_cpu = +document.getElementById("w_cpu").value;
+  const w_cam = +document.getElementById("w_cam").value;
+  const w_batt = +document.getElementById("w_batt").value;
+  const w_price = +document.getElementById("w_price").value;
+  const w_storage = +document.getElementById("w_storage").value;
+  const sum = w_cpu + w_cam + w_batt + w_price + w_storage || 1;
+  return {
+    cpu: w_cpu/sum,
+    cam: w_cam/sum,
+    batt: w_batt/sum,
+    price: w_price/sum,
+    storage: w_storage/sum
+  };
+}
+
+function normalizeMatrix(data){
+  // For each criterion compute max (benefit) or min (cost)
+  const norms = {};
+  criteria.forEach(c => {
+    const key = c.key;
+    if(c.type === "benefit"){
+      norms[key] = Math.max(...data.map(d => d[key]));
+    } else {
+      norms[key] = Math.min(...data.map(d => d[key]));
+    }
+  });
+  // Build normalized values
+  const normalized = data.map(d => {
+    const obj = {name:d.name};
+    criteria.forEach(c => {
+      const key = c.key;
+      if(c.type === "benefit"){
+        obj[key] = d[key] / norms[key];
+      } else {
+        obj[key] = norms[key] / d[key]; // cost normalized inversely
+      }
+    });
+    return obj;
+  });
+  return normalized;
+}
+
+function computeSAW(){
+  const weights = getWeights();
+  const normalized = normalizeMatrix(smartphones);
+  const scored = normalized.map(n => {
+    const score =
+      n.cpu * weights.cpu +
+      n.cam * weights.cam +
+      n.batt * weights.batt +
+      n.price * weights.price +
+      n.storage * weights.storage;
+    return {name:n.name, score:+score.toFixed(4)};
+  });
+  scored.sort((a,b)=>b.score - a.score);
+  renderResults(scored);
+  return scored;
+}
+
+function renderResults(res){
+  const tbody = document.querySelector("#resultTable tbody");
+  tbody.innerHTML = "";
+  res.forEach((r,i)=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${i+1}</td><td>${r.name}</td><td>${r.score}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function downloadCSV(rows){
+  if(!rows || !rows.length) return;
+  const header = ["Rank","Nama","Skor"];
+  const lines = [header.join(",")].concat(rows.map((r,i)=>[i+1, `"${r.name}"`, r.score].join(",")));
+  const blob = new Blob([lines.join("\n")], {type:"text/csv;charset=utf-8;"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "saw_smartphone_ranking.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+document.addEventListener("DOMContentLoaded", ()=>{
+  renderData();
+  // show slider values
+  const ids = ["cpu","cam","batt","price","storage"];
+  ids.forEach(id=>{
+    const el = document.getElementById("w_"+id);
+    const val = document.getElementById("v_"+id);
+    el.addEventListener("input", ()=> val.textContent = el.value);
+  });
+
+  document.getElementById("compute").addEventListener("click", ()=> {
+    window.latestResult = computeSAW();
+  });
+  document.getElementById("reset").addEventListener("click", ()=>{
+    document.getElementById("w_cpu").value=25;
+    document.getElementById("w_cam").value=20;
+    document.getElementById("w_batt").value=20;
+    document.getElementById("w_price").value=20;
+    document.getElementById("w_storage").value=15;
+    ["cpu","cam","batt","price","storage"].forEach(k=>document.getElementById("v_"+k).textContent=document.getElementById("w_"+k).value);
+  });
+
+  document.getElementById("download").addEventListener("click", ()=>{
+    if(window.latestResult && window.latestResult.length) downloadCSV(window.latestResult);
+    else {
+      const r = computeSAW();
+      downloadCSV(r);
+    }
+  });
+
+  // Auto-compute on load
+  computeSAW();
+});
+
+*{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+body{background:#f6f8fb;color:#111;margin:0;padding:20px}
+.container{max-width:980px;margin:0 auto;background:#fff;padding:20px;border-radius:8px;box-shadow:0 6px 18px rgba(12,20,40,0.08)}
+header h1{margin:0 0 6px;font-size:22px}
+.controls{margin-top:12px;padding:12px;border:1px solid #eef2f7;border-radius:6px;background:#fafbfd}
+.weights label{display:flex;align-items:center;gap:10px;margin:6px 0}
+.weights input[type=range]{flex:1}
+.actions{margin-top:10px;display:flex;gap:8px}
+button{padding:8px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#2563eb;color:#fff;cursor:pointer}
+button#reset{background:#6b7280}
+button#download{background:#10b981}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+th,td{padding:8px;border:1px solid #e6eef8;text-align:left}
+.note{color:#6b7280;font-size:13px;margin-top:6px}
+.results table th, .results table td{text-align:center}
+footer{margin-top:14px;text-align:center;color:#475569;font-size:13px}
